@@ -1,3 +1,4 @@
+import re
 import joblib
 import numpy as np
 import torch
@@ -59,6 +60,70 @@ nlp_engine = AdaptiveNLPEngine()
 
 CLASS_LABELS = ["Deep Focus", "Cognitive Overload", "Attention Fragmentation"]
 
+# Helper: Rapikan struktur paragraf, heading sub-bab, dan pemenggalan kata dari PDF
+def format_extracted_pdf_text(raw_text: str) -> str:
+    if not raw_text:
+        return ""
+
+    text = raw_text
+
+    # 1. Rapikan header tabel berulang (seperti "Komponen Sistem Teknologi Utama Analog Sederhana Peran dalam Proyek")
+    text = re.sub(
+        r"(Komponen Sistem\s+Teknologi Utama\s+Analog Sederhana\s+Peran dalam Proyek)\s*",
+        r"\n\n## Ringkasan Komponen Sistem\n",
+        text,
+    )
+
+    # 2. Pisahkan bagian bernomor utama (mis. "1. Gambaran Besar:", "3. Celah / Keterbatasan...", "4. Pertanyaan Antisipasi...")
+    text = re.sub(
+        r"\s+(\d+\.\s+(?:Gambaran Besar|Apa Saja Fitur|Celah\s*/\s*Keterbatasan|Pertanyaan Antisipasi|Tips Singkat)[^\n.]{0,75})",
+        r"\n\n## \1\n",
+        text,
+    )
+    text = re.sub(r"\s+(\d+\.\s+[A-Z][a-zA-Z\s/&()-]{4,65}[:?])", r"\n\n## \1\n", text)
+
+    # 3. Pisahkan sesi Tanya Jawab (Q1: ... Jawaban: ...)
+    text = re.sub(r"\s+(Q\d+\s*:)", r"\n\n## \1", text)
+    text = re.sub(r"\s+(Jawaban\s*:)", r"\n\1", text)
+
+    # 4. Pisahkan poin bernomor & sub-poin romawi (i., ii., iii., iv.)
+    text = re.sub(r"(?<=[.?!])\s+(\d+\.\s+[A-Z])", r"\n\1", text)
+    text = re.sub(r"(?<=[:.])\s+((?:i{1,3}|iv|v)\.\s+[A-Z])", r"\n• \1", text)
+
+    # 5. Pisahkan sub-label fitur & bullet point
+    text = re.sub(r"\s*([•◦▪▸►])\s*", r"\n• ", text)
+    text = re.sub(
+        r"\s+((?:Tampilan Website|Fitur Unggulan|Sensor Fokus|Otak AI Pendeteksi|Asisten Pengolah Bacaan|Fungsi|Performa|Poin Penting Privasi|Intisari|Peta Konsep|Kuis Interaktif|Ekstraksi PDF|Pembagian Peran|Urutan Demo|Tekankan Nilai Privasi|Sikap Calm)[^:\n]{0,50}:)",
+        r"\n• \1",
+        text,
+    )
+
+    lines = [line.strip() for line in text.splitlines() if line.strip()]
+    reconstructed: List[str] = []
+
+    for line in lines:
+        if line.startswith("## "):
+            reconstructed.append(line)
+            continue
+
+        if line.startswith("• ") or re.match(r"^(\d+[\.\)]|Jawaban\s*:)", line):
+            reconstructed.append(line)
+            continue
+
+        if (
+            reconstructed
+            and not reconstructed[-1].startswith("## ")
+            and not reconstructed[-1].endswith((".", "!", "?"))
+            and len(reconstructed[-1].split()) < 55
+        ):
+            reconstructed[-1] = f"{reconstructed[-1]} {line}"
+        else:
+            reconstructed.append(line)
+
+    cleaned_text = "\n\n".join(reconstructed)
+    cleaned_text = re.sub(r"[ \t]+", " ", cleaned_text)
+    cleaned_text = re.sub(r"\n{3,}", "\n\n", cleaned_text).strip()
+    return cleaned_text
 # Schema Request
 class TelemetryStep(BaseModel):
     scroll_velocity: float
@@ -152,7 +217,8 @@ async def upload_pdf(file: UploadFile = File(...)):
     if not file.filename.lower().endswith(".pdf"):
         raise HTTPException(status_code=400, detail="Hanya mendukung file berformat PDF.")
     pdf_bytes = await file.read()
-    extracted_text = nlp_engine.extract_text_from_pdf(pdf_bytes)
+    raw_extracted = nlp_engine.extract_text_from_pdf(pdf_bytes)
+    extracted_text = format_extracted_pdf_text(raw_extracted)
     if not extracted_text:
         raise HTTPException(status_code=422, detail="Gagal mengekstrak teks dari PDF.")
     # max_chunks=None memicu Dynamic Scaling otomatis sesuai jumlah halaman/kata PDF

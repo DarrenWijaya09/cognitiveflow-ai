@@ -232,6 +232,7 @@ export default function CognitiveFlowSpatialCanvas() {
   }, [analyzeDocumentText]);
 
   // Penyederhanaan Paragraf Tunggal In-Situ
+  // Penyederhanaan Paragraf Tunggal In-Situ (Extractive Keyword & Topic Scoring)
   const simplifySingleParagraph = (idx: number, rawPara: string) => {
     if (simplifiedParas[idx]) {
       const copy = { ...simplifiedParas };
@@ -239,25 +240,123 @@ export default function CognitiveFlowSpatialCanvas() {
       setSimplifiedParas(copy);
       return;
     }
-    const sentences = rawPara
+
+    // 1. Lindungi singkatan umum agar tidak terpotong oleh regex tanda titik
+    const protectedText = rawPara.replace(
+      /\b(et al|Fig|Figs|Eq|Dr|Prof|Mr|Mrs|Ms|vs|e\.g|i\.e|dll|dsb|dkk|hlm|no|hal)\./gi,
+      "$1<DOT>",
+    );
+
+    const sentences = protectedText
       .split(/(?<=[.!?])\s+/)
-      .filter((s) => s.trim().length > 10);
+      .map((s) => s.replace(/<DOT>/g, ".").trim())
+      .filter((s) => s.length > 15);
+
     if (sentences.length <= 1) {
-      const shortClause = rawPara.split(/,|;/)[0].trim() + ".";
+      const clauses = rawPara
+        .split(/;|—|\s-\s/)
+        .filter((c) => c.trim().length > 15);
+      const summary = clauses.length > 1 ? `${clauses[0].trim()}.` : rawPara;
       setSimplifiedParas((prev) => ({
         ...prev,
-        [idx]: `Inti: ${shortClause}`,
+        [idx]: `Inti Paragraf: ${summary}`,
       }));
       return;
     }
-    const bestSentence = sentences.reduce(
-      (best, curr) =>
-        curr.length >= 45 && curr.length < best.length ? curr : best,
-      sentences[0],
-    );
+
+    // 2. Hitung frekuensi kata kunci (abaikan stopwords ID & EN)
+    const stopwords = new Set([
+      "yang",
+      "dan",
+      "di",
+      "ke",
+      "dari",
+      "pada",
+      "dalam",
+      "untuk",
+      "dengan",
+      "adalah",
+      "ini",
+      "itu",
+      "atau",
+      "juga",
+      "akan",
+      "oleh",
+      "sebagai",
+      "dapat",
+      "lebih",
+      "sangat",
+      "karena",
+      "namun",
+      "tetapi",
+      "sehingga",
+      "the",
+      "and",
+      "of",
+      "to",
+      "in",
+      "a",
+      "is",
+      "that",
+      "for",
+      "on",
+      "with",
+      "as",
+      "are",
+      "by",
+      "this",
+      "be",
+      "or",
+      "from",
+      "at",
+      "an",
+      "which",
+      "when",
+    ]);
+
+    const wordFreq: Record<string, number> = {};
+    const allWords =
+      rawPara.toLowerCase().match(/[a-z\u00C0-\u017F]{3,}/g) || [];
+    allWords.forEach((w) => {
+      if (!stopwords.has(w)) {
+        wordFreq[w] = (wordFreq[w] || 0) + 1;
+      }
+    });
+
+    // 3. Skor setiap kalimat berdasarkan kepadatan kata kunci + bonus posisi kalimat topik
+    const scored = sentences.map((sentence, sIdx) => {
+      const words =
+        sentence.toLowerCase().match(/[a-z\u00C0-\u017F]{3,}/g) || [];
+      const contentWords = words.filter((w) => !stopwords.has(w));
+      const keywordScore =
+        contentWords.reduce((sum, w) => sum + (wordFreq[w] || 0), 0) /
+        Math.max(contentWords.length, 1);
+
+      // Kalimat pertama biasanya kalimat utama paragraf; kalimat terakhir sering kesimpulan
+      const positionBonus =
+        sIdx === 0 ? 1.35 : sIdx === sentences.length - 1 ? 1.15 : 1.0;
+      // Penalti jika kalimat terlalu pendek (< 35 karakter, sering kali cuma frasa transisi)
+      const lengthPenalty = sentence.length < 35 ? 0.5 : 1.0;
+
+      return {
+        sentence,
+        sIdx,
+        score: keywordScore * positionBonus * lengthPenalty,
+      };
+    });
+
+    // Ambil 1 kalimat terbaik (atau 2 kalimat jika paragraf aslinya sangat panjang > 4 kalimat)
+    const takeCount = sentences.length >= 4 ? 2 : 1;
+    const topSentences = [...scored]
+      .sort((a, b) => b.score - a.score)
+      .slice(0, takeCount)
+      .sort((a, b) => a.sIdx - b.sIdx) // Urutkan kembali sesuai alur baca asli
+      .map((item) => item.sentence)
+      .join(" ");
+
     setSimplifiedParas((prev) => ({
       ...prev,
-      [idx]: `Inti Paragraf: ${bestSentence}`,
+      [idx]: `Inti Paragraf: ${topSentences}`,
     }));
   };
 
@@ -812,8 +911,8 @@ export default function CognitiveFlowSpatialCanvas() {
           };
 
   const paragraphs = articleText
-    .split(/\n+/)
-    .map((p) => p.trim())
+    .split(/\n\s*\n+/)
+    .map((p) => p.replace(/\s*\n\s*/g, " ").trim())
     .filter((p) => p.length > 0);
 
   const totalChunks = adaptiveData?.micro_chunks?.length || 0;
@@ -1064,6 +1163,22 @@ export default function CognitiveFlowSpatialCanvas() {
                 ) : (
                   <div className="space-y-6 sm:space-y-7">
                     {paragraphs.map((para, idx) => {
+                      // Jika blok ini adalah Heading / Sub-bab dari PDF
+                      if (para.startsWith("## ")) {
+                        return (
+                          <h2
+                            key={idx}
+                            className={`pt-4 pb-1 text-lg sm:text-xl font-bold tracking-tight border-b ${
+                              darkMode
+                                ? "text-indigo-300 border-zinc-800"
+                                : "text-indigo-950 border-zinc-200/80"
+                            }`}
+                          >
+                            {para.replace(/^##\s+/, "")}
+                          </h2>
+                        );
+                      }
+
                       const isFocused = focusedParaIdx === idx;
                       const isDimmed = spotlightMode && !isFocused;
                       const simplified = simplifiedParas[idx];
@@ -1079,7 +1194,9 @@ export default function CognitiveFlowSpatialCanvas() {
                           }`}
                         >
                           <p
-                            className={`text-[15.5px] sm:text-[18px] leading-[1.85] sm:leading-[1.9] font-normal ${darkMode ? "text-zinc-200" : "text-zinc-800"}`}
+                            className={`text-[15.5px] sm:text-[18px] leading-[1.85] sm:leading-[1.9] text-justify sm:text-left font-normal ${
+                              darkMode ? "text-zinc-200" : "text-zinc-800"
+                            }`}
                           >
                             {simplified || para}
                           </p>
@@ -1104,7 +1221,7 @@ export default function CognitiveFlowSpatialCanvas() {
                                 : "Sederhanakan Paragraf Ini"}
                             </button>
                             <span className="text-[11px] text-zinc-400">
-                              Paragraf {idx + 1}/{paragraphs.length}
+                              Bagian {idx + 1}/{paragraphs.length}
                             </span>
                           </div>
                         </div>
