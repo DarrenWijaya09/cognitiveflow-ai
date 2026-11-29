@@ -120,6 +120,7 @@ export default function CognitiveFlowSpatialCanvas() {
   >("read");
 
   // Modal & Floating Overlays
+  const [showWelcomeModal, setShowWelcomeModal] = useState(true);
   const [showTechModal, setShowTechModal] = useState(false);
   const [showReportModal, setShowReportModal] = useState(false);
   const [selectedGraphNode, setSelectedGraphNode] =
@@ -231,7 +232,6 @@ export default function CognitiveFlowSpatialCanvas() {
     analyzeDocumentText(SAMPLE_TEXT);
   }, [analyzeDocumentText]);
 
-  // Penyederhanaan Paragraf Tunggal In-Situ
   // Penyederhanaan Paragraf Tunggal In-Situ (Extractive Keyword & Topic Scoring)
   const simplifySingleParagraph = (idx: number, rawPara: string) => {
     if (simplifiedParas[idx]) {
@@ -983,6 +983,19 @@ export default function CognitiveFlowSpatialCanvas() {
         </div>
 
         <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
+          <button
+            onClick={() => setShowWelcomeModal(true)}
+            className={`p-2 rounded-full transition ${
+              darkMode
+                ? "bg-zinc-800/80 hover:bg-zinc-800 text-indigo-400"
+                : "bg-white/80 hover:bg-white text-indigo-600 shadow-sm border border-zinc-200/70"
+            }`}
+            title="Panduan Penggunaan"
+            aria-label="Panduan Penggunaan"
+          >
+            <HelpCircle className="w-3.5 h-3.5" />
+          </button>
+
           <button
             onClick={() => setShowReportModal(true)}
             className={`px-2.5 sm:px-3 py-1.5 rounded-full text-xs font-medium transition flex items-center gap-1.5 ${
@@ -1868,6 +1881,108 @@ export default function CognitiveFlowSpatialCanvas() {
                 Pitch: {pitchValue.toFixed(1)}°
               </p>
             </div>
+          </div>
+        </div>
+      )}
+
+      {/* MODAL 3: WELCOME & QUICK GUIDE UNTUK RESPONDEN */}
+      {showWelcomeModal && (
+        <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-sm flex items-center justify-center p-4">
+          <div
+            className={`max-w-md w-full p-5 sm:p-6 rounded-3xl border shadow-2xl space-y-5 max-h-[90vh] overflow-y-auto ${
+              darkMode
+                ? "bg-zinc-900 border-zinc-800 text-zinc-100"
+                : "bg-white border-zinc-200 text-zinc-900"
+            }`}
+          >
+            <div className="flex items-start justify-between gap-3">
+              <div className="flex items-center gap-3">
+                <div className="w-10 h-10 rounded-2xl bg-gradient-to-tr from-indigo-600 to-violet-500 text-white flex items-center justify-center font-bold text-sm shadow-md shrink-0">
+                  CF
+                </div>
+                <div>
+                  <h3 className="font-bold text-base sm:text-lg leading-tight">
+                    Selamat Datang di CognitiveFlow AI
+                  </h3>
+                  <p className="text-xs text-zinc-500 mt-0.5">
+                    Asisten Baca Adaptif Berbasis Deteksi Fokus
+                  </p>
+                </div>
+              </div>
+              <button
+                onClick={() => setShowWelcomeModal(false)}
+                className="p-1.5 rounded-full hover:bg-zinc-500/10 shrink-0"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <div className="space-y-3 text-xs sm:text-sm">
+              <div
+                className={`p-3.5 rounded-2xl flex gap-3 items-start ${
+                  darkMode ? "bg-zinc-800/70" : "bg-indigo-50/70"
+                }`}
+              >
+                <span className="w-6 h-6 rounded-full bg-indigo-600 text-white text-xs font-bold flex items-center justify-center shrink-0 mt-0.5">
+                  1
+                </span>
+                <div>
+                  <p className="font-semibold">Baca Materi atau Unggah PDF</p>
+                  <p className="text-xs text-zinc-500 mt-0.5 leading-relaxed">
+                    Gunakan teks contoh yang tersedia atau klik{" "}
+                    <b>Unggah PDF</b>. Ketuk paragraf mana saja untuk{" "}
+                    <i>Spotlight Mode</i> atau klik{" "}
+                    <b>Sederhanakan Paragraf Ini</b>.
+                  </p>
+                </div>
+              </div>
+
+              <div
+                className={`p-3.5 rounded-2xl flex gap-3 items-start ${
+                  darkMode ? "bg-zinc-800/70" : "bg-emerald-50/70"
+                }`}
+              >
+                <span className="w-6 h-6 rounded-full bg-emerald-600 text-white text-xs font-bold flex items-center justify-center shrink-0 mt-0.5">
+                  2
+                </span>
+                <div>
+                  <p className="font-semibold">
+                    Deteksi Fokus Otomatis (Opsional Kamera)
+                  </p>
+                  <p className="text-xs text-zinc-500 mt-0.5 leading-relaxed">
+                    AI memantau ritme baca Anda secara otomatis. Anda juga bisa
+                    menekan ikon <b>Kamera</b> di bilah bawah (diproses{" "}
+                    <b>100% lokal</b> di perangkat Anda, tidak direkam).
+                  </p>
+                </div>
+              </div>
+
+              <div
+                className={`p-3.5 rounded-2xl flex gap-3 items-start ${
+                  darkMode ? "bg-zinc-800/70" : "bg-amber-50/70"
+                }`}
+              >
+                <span className="w-6 h-6 rounded-full bg-amber-500 text-white text-xs font-bold flex items-center justify-center shrink-0 mt-0.5">
+                  3
+                </span>
+                <div>
+                  <p className="font-semibold">
+                    Coba Tab Intisari, Peta Konsep & Kuis
+                  </p>
+                  <p className="text-xs text-zinc-500 mt-0.5 leading-relaxed">
+                    Gunakan bilah navigasi di bawah layar untuk melihat
+                    ringkasan poin, peta visual, dan kuis pemahaman otomatis.
+                  </p>
+                </div>
+              </div>
+            </div>
+
+            <button
+              onClick={() => setShowWelcomeModal(false)}
+              className="w-full py-3 rounded-2xl bg-indigo-600 text-white text-xs sm:text-sm font-semibold hover:bg-indigo-700 transition shadow-sm"
+            >
+              Mulai Mencoba Aplikasi
+            </button>
           </div>
         </div>
       )}
