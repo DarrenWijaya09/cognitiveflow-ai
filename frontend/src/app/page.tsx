@@ -200,6 +200,7 @@ export default function CognitiveFlowSpatialCanvas() {
         method: "POST",
         headers: {
           "Content-Type": "application/json",
+          "ngrok-skip-browser-warning": "true",
         },
         body: JSON.stringify({ text: textToProcess }),
       });
@@ -606,7 +607,10 @@ export default function CognitiveFlowSpatialCanvas() {
       try {
         const res = await fetch(`${API_BASE_URL}/api/predict-cognitive`, {
           method: "POST",
-          headers: { "Content-Type": "application/json" },
+          headers: {
+            "Content-Type": "application/json",
+            "ngrok-skip-browser-warning": "true",
+          },
           body: JSON.stringify({ sequence: sequenceRef.current }),
         });
         if (res.ok) {
@@ -720,6 +724,9 @@ export default function CognitiveFlowSpatialCanvas() {
     try {
       const res = await fetch(`${API_BASE_URL}/api/upload-pdf`, {
         method: "POST",
+        headers: {
+          "ngrok-skip-browser-warning": "true",
+        },
         body: formData,
       });
       if (res.ok) {
