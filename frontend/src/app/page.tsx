@@ -31,7 +31,9 @@ import {
 } from "lucide-react";
 import { FaceLandmarker, FilesetResolver } from "@mediapipe/tasks-vision";
 
-const API_BASE_URL = process.env.NEXT_PUBLIC_API_URL || "http://localhost:8000";
+const API_BASE_URL =
+  process.env.NEXT_PUBLIC_API_URL ||
+  "https://ilovesuichan-cognitiveflow-backend.hf.space/cf-api";
 
 interface TelemetryStep {
   scroll_velocity: number;
@@ -98,6 +100,7 @@ export default function CognitiveFlowSpatialCanvas() {
   const [docTitle, setDocTitle] = useState(
     "Cognitive Load & Attention Fragmentation",
   );
+  const [customTitleDraft, setCustomTitleDraft] = useState("");
   const [docMeta, setDocMeta] = useState(
     "Ruang Baca Adaptif • Siap Dieksplorasi",
   );
@@ -158,6 +161,9 @@ export default function CognitiveFlowSpatialCanvas() {
   // State Kamera & Postur & Notifikasi Sistem
   const [webcamEnabled, setWebcamEnabled] = useState(false);
   const [systemNotice, setSystemNotice] = useState<string | null>(null);
+  const [sensorStatusNote, setSensorStatusNote] = useState<string>(
+    "Behavioral-Only (Sensor Ritme Baca & Interaksi)",
+  );
   const [earValue, setEarValue] = useState(0.31);
   const [yawValue, setYawValue] = useState(4.5);
   const [pitchValue, setPitchValue] = useState(3.0);
@@ -195,7 +201,7 @@ export default function CognitiveFlowSpatialCanvas() {
 
   // Proses teks ke backend NLP
   const analyzeDocumentText = useCallback(async (textToProcess: string) => {
-    if (!textToProcess || textToProcess.trim().length < 30) return;
+    if (!textToProcess || textToProcess.trim().length < 15) return;
     setIsAdapting(true);
     try {
       const res = await fetch(`${API_BASE_URL}/api/adapt-text`, {
@@ -232,7 +238,7 @@ export default function CognitiveFlowSpatialCanvas() {
     analyzeDocumentText(SAMPLE_TEXT);
   }, [analyzeDocumentText]);
 
-  // Penyederhanaan Paragraf Tunggal In-Situ (Extractive Keyword & Topic Scoring)
+  // Ekstraksi Inti Paragraf Tunggal In-Situ (Extractive Keyword & Topic Scoring)
   const simplifySingleParagraph = (idx: number, rawPara: string) => {
     if (simplifiedParas[idx]) {
       const copy = { ...simplifiedParas };
@@ -241,7 +247,6 @@ export default function CognitiveFlowSpatialCanvas() {
       return;
     }
 
-    // 1. Lindungi singkatan umum agar tidak terpotong oleh regex tanda titik
     const protectedText = rawPara.replace(
       /\b(et al|Fig|Figs|Eq|Dr|Prof|Mr|Mrs|Ms|vs|e\.g|i\.e|dll|dsb|dkk|hlm|no|hal)\./gi,
       "$1<DOT>",
@@ -264,7 +269,6 @@ export default function CognitiveFlowSpatialCanvas() {
       return;
     }
 
-    // 2. Hitung frekuensi kata kunci (abaikan stopwords ID & EN)
     const stopwords = new Set([
       "yang",
       "dan",
@@ -323,7 +327,6 @@ export default function CognitiveFlowSpatialCanvas() {
       }
     });
 
-    // 3. Skor setiap kalimat berdasarkan kepadatan kata kunci + bonus posisi kalimat topik
     const scored = sentences.map((sentence, sIdx) => {
       const words =
         sentence.toLowerCase().match(/[a-z\u00C0-\u017F]{3,}/g) || [];
@@ -332,10 +335,8 @@ export default function CognitiveFlowSpatialCanvas() {
         contentWords.reduce((sum, w) => sum + (wordFreq[w] || 0), 0) /
         Math.max(contentWords.length, 1);
 
-      // Kalimat pertama biasanya kalimat utama paragraf; kalimat terakhir sering kesimpulan
       const positionBonus =
         sIdx === 0 ? 1.35 : sIdx === sentences.length - 1 ? 1.15 : 1.0;
-      // Penalti jika kalimat terlalu pendek (< 35 karakter, sering kali cuma frasa transisi)
       const lengthPenalty = sentence.length < 35 ? 0.5 : 1.0;
 
       return {
@@ -345,12 +346,11 @@ export default function CognitiveFlowSpatialCanvas() {
       };
     });
 
-    // Ambil 1 kalimat terbaik (atau 2 kalimat jika paragraf aslinya sangat panjang > 4 kalimat)
     const takeCount = sentences.length >= 4 ? 2 : 1;
     const topSentences = [...scored]
       .sort((a, b) => b.score - a.score)
       .slice(0, takeCount)
-      .sort((a, b) => a.sIdx - b.sIdx) // Urutkan kembali sesuai alur baca asli
+      .sort((a, b) => a.sIdx - b.sIdx)
       .map((item) => item.sentence)
       .join(" ");
 
@@ -373,6 +373,7 @@ export default function CognitiveFlowSpatialCanvas() {
       }
       setWebcamEnabled(false);
       setPostureStatus("ok");
+      setSensorStatusNote("Behavioral-Only (Sensor Ritme Baca & Interaksi)");
       return;
     }
 
@@ -415,6 +416,7 @@ export default function CognitiveFlowSpatialCanvas() {
 
       streamRef.current = finalStream;
       setWebcamEnabled(true);
+      setSensorStatusNote("Multimodal (Sensor Perilaku + Edge Vision)");
       setShowIdlePulseCheck(false);
 
       if (!faceLandmarkerRef.current) {
@@ -449,12 +451,11 @@ export default function CognitiveFlowSpatialCanvas() {
           );
         }
       }
-    } catch (err: unknown) {
-      const msg =
-        err instanceof Error
-          ? err.message
-          : "Akses kamera ditolak atau sedang dipakai aplikasi lain.";
-      setSystemNotice(`Kamera gagal aktif: ${msg}`);
+    } catch {
+      setSystemNotice(
+        "Mode Sensor Perilaku Aktif (Kamera tidak terdeteksi — analisis fokus berjalan melalui ritme scroll & interaksi).",
+      );
+      setSensorStatusNote("Behavioral-Only (Kamera tidak tersedia)");
       setWebcamEnabled(false);
     }
   };
@@ -877,6 +878,32 @@ export default function CognitiveFlowSpatialCanvas() {
     }
   };
 
+  // Handler tombol Edit / Selesai Edit dengan auto-update judul dokumen
+  const handleToggleEditText = () => {
+    if (isEditingText) {
+      const trimmed = articleText.trim();
+      if (trimmed.length > 0) {
+        const explicitTitle = customTitleDraft.trim();
+        if (explicitTitle) {
+          setDocTitle(explicitTitle);
+        } else {
+          const firstSentence = trimmed.split(/\n|[.!?]/)[0].trim();
+          const autoTitle =
+            firstSentence.length > 60
+              ? `${firstSentence.slice(0, 57)}...`
+              : firstSentence || "Materi Bacaan Kustom";
+          setDocTitle(autoTitle);
+        }
+        setDocMeta(`${trimmed.split(/\s+/).length} kata • Teks Kustom`);
+        analyzeDocumentText(trimmed);
+      }
+      setIsEditingText(false);
+    } else {
+      setCustomTitleDraft(docTitle);
+      setIsEditingText(true);
+    }
+  };
+
   // Ambient Background Aura berdasarkan kondisi kognitif
   const ambientGradient =
     prediction.state_id === 0
@@ -948,7 +975,7 @@ export default function CognitiveFlowSpatialCanvas() {
 
   return (
     <div
-      className={`min-h-screen overflow-x-hidden bg-gradient-to-b ${ambientGradient} transition-colors duration-700 ${darkMode ? "text-zinc-100" : "text-zinc-900"} pb-32`}
+      className={`min-h-screen overflow-x-hidden bg-gradient-to-b ${ambientGradient} transition-colors duration-700 ${darkMode ? "text-zinc-100" : "text-zinc-900"} pb-36`}
     >
       {/* Reading Progress Bar 2px di Tepi Atas Layar */}
       <div className="fixed top-0 left-0 right-0 h-[2.5px] z-50 bg-transparent">
@@ -958,7 +985,7 @@ export default function CognitiveFlowSpatialCanvas() {
         />
       </div>
 
-      {/* Ultra-Minimalist Floating Header (Responsive Mobile & Desktop) */}
+      {/* Ultra-Minimalist Floating Header */}
       <header className="max-w-4xl mx-auto px-4 sm:px-6 pt-4 sm:pt-6 pb-3 sm:pb-4 flex items-center justify-between gap-2">
         <div className="flex items-center gap-2.5 min-w-0">
           <div className="w-8 h-8 rounded-full bg-gradient-to-tr from-indigo-600 to-violet-500 text-white flex items-center justify-center font-bold text-xs shadow-sm shrink-0">
@@ -1068,8 +1095,8 @@ export default function CognitiveFlowSpatialCanvas() {
               <AlertCircle className="w-4 h-4 text-amber-500 shrink-0 mt-0.5 sm:mt-0" />
               <span>
                 <b>{statusPill.label}:</b> Coba beralih ke tab <b>Intisari</b>{" "}
-                atau gunakan tombol <b>Sederhanakan Paragraf</b> agar otak lebih
-                ringan mencerna.
+                atau klik <b>Tampilkan Inti Paragraf</b> agar bacaan lebih
+                ringan dicerna.
               </span>
             </div>
             <div className="flex items-center justify-end gap-2 shrink-0">
@@ -1100,7 +1127,6 @@ export default function CognitiveFlowSpatialCanvas() {
               {docMeta}
             </span>
             <div className="flex flex-wrap items-center gap-1.5 sm:gap-2">
-              {/* Hero Action: Tombol Unggah PDF Langsung Terlihat */}
               <label className="cursor-pointer px-3 py-1.5 rounded-full text-xs font-medium bg-indigo-600 text-white hover:bg-indigo-700 transition flex items-center gap-1.5 shadow-sm">
                 <Upload className="w-3 h-3" />
                 <span>Unggah PDF</span>
@@ -1125,16 +1151,12 @@ export default function CognitiveFlowSpatialCanvas() {
                     {spotlightMode ? "Spotlight: On" : "Spotlight: Off"}
                   </button>
                   <button
-                    onClick={() => {
-                      if (isEditingText) {
-                        analyzeDocumentText(articleText);
-                        setDocMeta(
-                          `${articleText.split(/\s+/).length} kata • Teks Kustom`,
-                        );
-                      }
-                      setIsEditingText(!isEditingText);
-                    }}
-                    className="px-2.5 py-1.5 rounded-full text-xs text-zinc-500 hover:text-zinc-900 dark:hover:text-zinc-200 flex items-center gap-1"
+                    onClick={handleToggleEditText}
+                    className={`px-3 py-1.5 rounded-full text-xs flex items-center gap-1 transition ${
+                      isEditingText
+                        ? "bg-emerald-600 text-white font-medium hover:bg-emerald-700"
+                        : "text-zinc-500 hover:text-zinc-900 dark:hover:text-zinc-200"
+                    }`}
                   >
                     <Edit3 className="w-3 h-3" />
                     {isEditingText ? "Selesai Edit" : "Edit Teks"}
@@ -1162,21 +1184,53 @@ export default function CognitiveFlowSpatialCanvas() {
             {activeTab === "read" && (
               <div>
                 {isEditingText ? (
-                  <textarea
-                    value={articleText}
-                    onChange={(e) => setArticleText(e.target.value)}
-                    rows={12}
-                    className={`w-full p-4 sm:p-5 rounded-2xl border text-sm sm:text-base leading-relaxed focus:outline-none focus:ring-2 focus:ring-indigo-500 ${
-                      darkMode
-                        ? "bg-zinc-900/90 border-zinc-800 text-zinc-100"
-                        : "bg-white border-zinc-200 text-zinc-900"
-                    }`}
-                    placeholder="Tempelkan materi bacaan di sini..."
-                  />
+                  <div className="space-y-3">
+                    <div>
+                      <label className="block text-xs font-medium text-zinc-500 mb-1">
+                        Judul Dokumen (opsional — otomatis mengikuti kalimat
+                        pertama jika dikosongkan)
+                      </label>
+                      <input
+                        type="text"
+                        value={customTitleDraft}
+                        onChange={(e) => setCustomTitleDraft(e.target.value)}
+                        placeholder="Masukkan judul dokumen..."
+                        className={`w-full px-4 py-2.5 rounded-xl border text-sm font-medium focus:outline-none focus:ring-2 focus:ring-indigo-500 ${
+                          darkMode
+                            ? "bg-zinc-900/90 border-zinc-800 text-zinc-100"
+                            : "bg-white border-zinc-200 text-zinc-900"
+                        }`}
+                      />
+                    </div>
+                    <textarea
+                      value={articleText}
+                      onChange={(e) => {
+                        const val = e.target.value;
+                        setArticleText(val);
+                        const firstLine = val
+                          .trim()
+                          .split(/\n|[.!?]/)[0]
+                          .trim();
+                        if (firstLine) {
+                          setCustomTitleDraft(
+                            firstLine.length > 60
+                              ? `${firstLine.slice(0, 57)}...`
+                              : firstLine,
+                          );
+                        }
+                      }}
+                      rows={12}
+                      className={`w-full p-4 sm:p-5 rounded-2xl border text-sm sm:text-base leading-relaxed focus:outline-none focus:ring-2 focus:ring-indigo-500 ${
+                        darkMode
+                          ? "bg-zinc-900/90 border-zinc-800 text-zinc-100"
+                          : "bg-white border-zinc-200 text-zinc-900"
+                      }`}
+                      placeholder="Tempelkan materi bacaan di sini..."
+                    />
+                  </div>
                 ) : (
                   <div className="space-y-6 sm:space-y-7">
                     {paragraphs.map((para, idx) => {
-                      // Jika blok ini adalah Heading / Sub-bab dari PDF
                       if (para.startsWith("## ")) {
                         return (
                           <h2
@@ -1230,8 +1284,8 @@ export default function CognitiveFlowSpatialCanvas() {
                             >
                               <Wand2 className="w-3 h-3" />
                               {simplified
-                                ? "Tampilkan Teks Asli"
-                                : "Sederhanakan Paragraf Ini"}
+                                ? "Tampilkan Paragraf Penuh"
+                                : "Tampilkan Inti Paragraf"}
                             </button>
                             <span className="text-[11px] text-zinc-400">
                               Bagian {idx + 1}/{paragraphs.length}
@@ -1245,7 +1299,7 @@ export default function CognitiveFlowSpatialCanvas() {
               </div>
             )}
 
-            {/* MODE 2: INTISARI (Interactive Checklist & Completion Counter) */}
+            {/* MODE 2: INTISARI */}
             {activeTab === "summary" && (
               <div className="space-y-3.5 sm:space-y-4">
                 <div className="flex flex-wrap items-center justify-between gap-2 mb-4 sm:mb-6">
@@ -1301,7 +1355,7 @@ export default function CognitiveFlowSpatialCanvas() {
               </div>
             )}
 
-            {/* MODE 3: INTERACTIVE SVG CONCEPT GRAPH (Scrollable on Mobile) */}
+            {/* MODE 3: INTERACTIVE SVG CONCEPT GRAPH */}
             {activeTab === "map" && adaptiveData && (
               <div className="space-y-4 sm:space-y-6">
                 <p className="text-xs sm:text-sm text-zinc-500">
@@ -1436,7 +1490,7 @@ export default function CognitiveFlowSpatialCanvas() {
 
             {/* MODE 4: KUIS PEMAHAMAN */}
             {activeTab === "quiz" && (
-              <div className="space-y-5 sm:space-y-6">
+              <div className="space-y-5 sm:space-y-6 pb-8">
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <p className="text-xs sm:text-sm text-zinc-500">
                     Uji daya ingat Anda terhadap inti bacaan:
@@ -1529,7 +1583,7 @@ export default function CognitiveFlowSpatialCanvas() {
         )}
       </main>
 
-      {/* FLOATING PICTURE-IN-PICTURE WEBCAM BUBBLE (Compact on Mobile) */}
+      {/* FLOATING PICTURE-IN-PICTURE WEBCAM BUBBLE */}
       {webcamEnabled && (
         <div
           className={`fixed bottom-20 right-3 sm:bottom-24 sm:right-6 z-40 rounded-2xl overflow-hidden shadow-2xl border-2 transition-all duration-300 ${
@@ -1574,7 +1628,7 @@ export default function CognitiveFlowSpatialCanvas() {
 
       {/* Notifikasi Status Sistem / Kamera / Upload */}
       {systemNotice && (
-        <div className="fixed bottom-20 sm:bottom-24 left-1/2 -translate-x-1/2 z-50 max-w-md w-[92vw] px-4 py-2.5 rounded-2xl bg-rose-600 text-white text-xs shadow-lg flex items-center justify-between gap-3">
+        <div className="fixed bottom-20 sm:bottom-24 left-1/2 -translate-x-1/2 z-50 max-w-md w-[92vw] px-4 py-2.5 rounded-2xl bg-zinc-900/95 dark:bg-zinc-800 text-white text-xs shadow-lg border border-zinc-700 flex items-center justify-between gap-3">
           <span>{systemNotice}</span>
           <button
             onClick={() => setSystemNotice(null)}
@@ -1585,7 +1639,7 @@ export default function CognitiveFlowSpatialCanvas() {
         </div>
       )}
 
-      {/* FLOATING SPATIAL DOCK (Mobile-Responsive Fit Without Overflow) */}
+      {/* FLOATING SPATIAL DOCK */}
       <div className="fixed bottom-3 sm:bottom-6 left-1/2 -translate-x-1/2 z-40 w-[96vw] sm:w-auto max-w-full flex justify-center">
         <div
           className={`px-2 sm:px-3 py-1.5 sm:py-2 rounded-full border shadow-xl backdrop-blur-xl flex items-center justify-between sm:justify-center gap-0.5 sm:gap-2 max-w-full overflow-x-auto ${
@@ -1744,15 +1798,18 @@ export default function CognitiveFlowSpatialCanvas() {
               </div>
             </div>
 
+            <p className="text-[11px] text-zinc-400 leading-relaxed">
+              *<b>Waktu Optimal</b> menunjukkan persentase interval sesi di mana
+              model 1D-CNN + Bi-LSTM mendeteksi kondisi <i>Deep Focus</i> stabil
+              (tanpa gejala beban kognitif berlebih atau fragmentasi perhatian).
+            </p>
+
             <div className="space-y-2 text-xs text-zinc-500">
               <p>
                 <b>Dokumen:</b> {docTitle}
               </p>
               <p>
-                <b>Mode Sensor:</b>{" "}
-                {webcamEnabled
-                  ? "Multimodal (Perilaku + Edge Vision)"
-                  : "Behavioral-Only (Tanpa Kamera)"}
+                <b>Mode Sensor:</b> {sensorStatusNote}
               </p>
               <p>
                 <b>Poin Intisari Dipahami:</b> {completedChunksCount} dari{" "}
@@ -1762,7 +1819,6 @@ export default function CognitiveFlowSpatialCanvas() {
                 <b>Skor Kuis Pemahaman:</b> {correctCount} dari {totalQuizzes}{" "}
                 benar
               </p>
-              {systemNotice && <p className="text-amber-500">{systemNotice}</p>}
             </div>
 
             <div className="flex gap-2">
@@ -1932,7 +1988,7 @@ export default function CognitiveFlowSpatialCanvas() {
                     Gunakan teks contoh yang tersedia atau klik{" "}
                     <b>Unggah PDF</b>. Ketuk paragraf mana saja untuk{" "}
                     <i>Spotlight Mode</i> atau klik{" "}
-                    <b>Sederhanakan Paragraf Ini</b>.
+                    <b>Tampilkan Inti Paragraf</b>.
                   </p>
                 </div>
               </div>
