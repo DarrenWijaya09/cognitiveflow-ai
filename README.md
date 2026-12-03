@@ -1,14 +1,14 @@
 # CognitiveFlow AI — Adaptive Digital Psychology Study Workspace
 
-**CognitiveFlow AI** adalah ruang baca akademis adaptif berbasis _Multimodal Temporal Deep Learning_ (**1D-CNN + Bi-LSTM + Attention**) dan _Hierarchical Semantic NLP_ yang mendeteksi penurunan fokus (_Attention Fragmentation_ dan _Cognitive Overload_) secara _real-time_ serta menyesuaikan struktur bacaan secara otomatis.
+**CognitiveFlow AI** adalah ruang baca akademis adaptif berbasis *Multimodal Temporal Deep Learning* (**1D-CNN + Bi-LSTM + Attention**) dan *Hierarchical Semantic NLP* yang mendeteksi penurunan fokus (*Attention Fragmentation* dan *Cognitive Overload*) secara *real-time* serta menyesuaikan struktur bacaan secara otomatis.
 
 ---
 
 ## 1. Arsitektur Sistem & Spesifikasi Teknis
 
-- **AI Behavioral Engine (`ai_engine/`):** Arsitektur _1D-CNN + Bidirectional LSTM + Temporal Attention_ (PyTorch) yang memproses _sliding window_ 12 langkah waktu (60 detik) dari 7 fitur perilaku dan visual (_scroll velocity_, _scroll jerk_, _mouse trajectory entropy_, _tab-switch count_, _idle duration_, _Eye Aspect Ratio_, dan _head pose deviation_). Akurasi validasi mencapai **99.50%** (dibandingkan _baseline_ Random Forest sebesar **82.00%**).
-- **Backend & Adaptive NLP (`backend/`):** Server **FastAPI** berlatensi rendah yang terintegrasi dengan `PyMuPDF` untuk ekstraksi PDF serta `Sentence-Transformers (all-MiniLM-L6-v2)` untuk menyusun ringkasan hierarkis (_Micro-Chunks_), _Semantic Concept Graph_, dan bank soal _Active Recall_ secara dinamis.
-- **Frontend Workspace (`frontend/`):** Antarmuka **Next.js (TypeScript) + Tailwind CSS** berkonsep _Spatial Ambient Canvas_ dengan dukungan _Edge Computer Vision_ lokal melalui **MediaPipe Face Landmarker** (100% berjalan di _browser_ tanpa mengirim video ke server demi menjaga privasi pengguna).
+- **AI Behavioral Engine (`ai_engine/`):** Arsitektur *1D-CNN + Bidirectional LSTM + Temporal Attention* (PyTorch) yang memproses *sliding window* 12 langkah waktu (60 detik) dari 7 fitur perilaku dan visual (*scroll velocity*, *scroll jerk*, *mouse trajectory entropy*, *tab-switch count*, *idle duration*, *Eye Aspect Ratio*, dan *head pose deviation*). Akurasi validasi mencapai **99.50%** (dibandingkan *baseline* Random Forest sebesar **82.00%**).
+- **Backend & Adaptive NLP (`backend/`):** Server **FastAPI** berlatensi rendah yang terintegrasi dengan `PyMuPDF` untuk ekstraksi PDF serta `Sentence-Transformers (all-MiniLM-L6-v2)` untuk menyusun ringkasan hierarkis (*Micro-Chunks*), *Semantic Concept Graph*, dan bank soal *Active Recall* secara dinamis.
+- **Frontend Workspace (`frontend/`):** Antarmuka **Next.js (TypeScript) + Tailwind CSS** berkonsep *Spatial Ambient Canvas* dengan dukungan *Edge Computer Vision* lokal melalui **MediaPipe Face Landmarker** (100% berjalan di *browser* tanpa mengirim video ke server demi menjaga privasi pengguna).
 
 ---
 
@@ -29,7 +29,8 @@ Buka terminal di direktori root proyek (`cognitiveflow-ai/`):
 ```bash
 # 1. Buat dan aktifkan virtual environment (opsional namun disarankan)
 python -m venv venv
-venv\Scripts\activate  # Windows
+venv\Scripts\activate        # Windows
+# source venv/bin/activate   # macOS / Linux
 
 # 2. Install seluruh pustaka Python yang dibutuhkan
 pip install numpy pandas scikit-learn torch matplotlib seaborn joblib fastapi uvicorn python-multipart pymupdf sentence-transformers
@@ -40,4 +41,3 @@ python ai_engine/train_model.py
 
 # 4. Jalankan server Backend FastAPI pada port 8000
 uvicorn backend.main:app --reload --port 8000
-```
